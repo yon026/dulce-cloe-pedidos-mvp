@@ -1,0 +1,1714 @@
+[
+    {
+        "id": "abd59f26d7ca8c40",
+        "type": "tab",
+        "label": "00 - Pruebas",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "3502a6fcb4f9c2fe",
+        "type": "tab",
+        "label": "01 - WhatsApp Webhook",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "ec1c886107ad3441",
+        "type": "tab",
+        "label": "02 - Conversaciones",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "65c628a861e8f7bc",
+        "type": "tab",
+        "label": "04 - Enviar WhatsApp",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "92e2537ce90d5ce3",
+        "type": "tab",
+        "label": "05 - API Web",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "5da2b175fa8ec009",
+        "type": "tab",
+        "label": "06 - Autenticacion",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "9378a01a8e1182ad",
+        "type": "subflow",
+        "name": "Autorizar solicitud",
+        "info": "",
+        "category": "",
+        "in": [
+            {
+                "x": 80,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "142d31c7260ace09"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 1000,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "89a484e618ed2aac",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 1000,
+                "y": 220,
+                "wires": [
+                    {
+                        "id": "142d31c7260ace09",
+                        "port": 1
+                    },
+                    {
+                        "id": "89a484e618ed2aac",
+                        "port": 1
+                    },
+                    {
+                        "id": "8f8af7520a206257",
+                        "port": 0
+                    }
+                ]
+            }
+        ],
+        "env": [],
+        "meta": {},
+        "color": "#DDAA99"
+    },
+    {
+        "id": "e0bfa6c00062ce00",
+        "type": "postgreSQLConfig",
+        "name": "Dulce Cloe DB",
+        "host": "postgres",
+        "hostFieldType": "str",
+        "port": 5432,
+        "portFieldType": "num",
+        "database": "pedidos",
+        "databaseFieldType": "str",
+        "ssl": "false",
+        "sslFieldType": "bool",
+        "applicationName": "",
+        "applicationNameType": "str",
+        "max": 10,
+        "maxFieldType": "num",
+        "idle": 1000,
+        "idleFieldType": "num",
+        "connectionTimeout": 10000,
+        "connectionTimeoutFieldType": "num",
+        "userFieldType": "env",
+        "userEnv": "PEDIDOS_DB_USER",
+        "passwordFieldType": "env",
+        "passwordEnv": "PEDIDOS_DB_PASSWORD"
+    },
+    {
+        "id": "142d31c7260ace09",
+        "type": "function",
+        "z": "9378a01a8e1182ad",
+        "name": "Extraer cookie",
+        "func": "const crypto = global.get(\"crypto\");\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nconst cookies = msg.req?.headers?.cookie || \"\";\n\nconst coincidencia = cookies.match(\n    /(?:^|;\\s*)__Host-dulcecloe_session=([a-f0-9]{64})(?:;|$)/\n);\n\nif (!coincidencia) {\n\n    msg.statusCode = 401;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Autenticación requerida\"\n    };\n\n    return [null, msg];\n}\n\n// Conservamos los datos originales de la solicitud.\nmsg.solicitud = {\n    body: msg.payload,\n    params: msg.req.params || {},\n    query: msg.req.query || {}\n};\n\nconst tokenHash = crypto\n    .createHash(\"sha256\")\n    .update(coincidencia[1])\n    .digest(\"hex\");\n\nmsg.query = `\n    SELECT\n        u.id AS usuario_id,\n        u.usuario,\n        s.id AS sesion_id\n\n    FROM sesiones s\n\n    JOIN usuarios u\n        ON u.id = s.usuario_id\n\n    WHERE s.token_hash = $1\n    AND s.fecha_expiracion > NOW()\n    AND u.activo = TRUE\n\n    LIMIT 1\n`;\n\nmsg.params = [tokenHash];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 260,
+        "y": 140,
+        "wires": [
+            [
+                "95635aca82c829fe"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "95635aca82c829fe",
+        "type": "postgresql",
+        "z": "9378a01a8e1182ad",
+        "name": "Validar token",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 510,
+        "y": 120,
+        "wires": [
+            [
+                "89a484e618ed2aac"
+            ]
+        ]
+    },
+    {
+        "id": "89a484e618ed2aac",
+        "type": "function",
+        "z": "9378a01a8e1182ad",
+        "name": "Comprobar autorización",
+        "func": "const sesion = msg.payload?.[0];\n\ndelete msg.query;\ndelete msg.params;\n\nif (!sesion?.usuario_id) {\n\n    delete msg.solicitud;\n\n    msg.statusCode = 401;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Sesión vencida o inválida\"\n    };\n\n    return [null, msg];\n}\n\n// Identidad del usuario autenticado.\nmsg.auth = {\n    usuario_id: sesion.usuario_id,\n    usuario: sesion.usuario,\n    sesion_id: sesion.sesion_id\n};\n\n// Restauramos los datos originales.\nmsg.payload = msg.solicitud.body;\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 750,
+        "y": 100,
+        "wires": [
+            [],
+            []
+        ]
+    },
+    {
+        "id": "5065805fdcba3549",
+        "type": "catch",
+        "z": "9378a01a8e1182ad",
+        "name": "Capturar error de autorización",
+        "scope": null,
+        "uncaught": false,
+        "x": 240,
+        "y": 360,
+        "wires": [
+            [
+                "8f8af7520a206257"
+            ]
+        ]
+    },
+    {
+        "id": "8f8af7520a206257",
+        "type": "function",
+        "z": "9378a01a8e1182ad",
+        "name": "Error de autorización",
+        "func": "delete msg.auth;\ndelete msg.solicitud;\ndelete msg.query;\ndelete msg.params;\ndelete msg.error;\n\nmsg.statusCode = 500;\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nmsg.payload = {\n    ok: false,\n    mensaje: \"Error interno de autorización\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 360,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "cca1638a9e08a051",
+        "type": "inject",
+        "z": "abd59f26d7ca8c40",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 220,
+        "y": 200,
+        "wires": [
+            [
+                "6a112c86efe72322"
+            ]
+        ]
+    },
+    {
+        "id": "6a112c86efe72322",
+        "type": "postgresql",
+        "z": "abd59f26d7ca8c40",
+        "name": "Dulce Cloe DB",
+        "query": "SELECT\n    p.nombre AS producto,\n    pr.nombre AS presentacion,\n    pr.precio\nFROM productos p\nJOIN presentaciones pr\n    ON p.id = pr.producto_id\nORDER BY p.id, pr.cantidad;",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 460,
+        "y": 200,
+        "wires": [
+            [
+                "627af2325296c02d"
+            ]
+        ]
+    },
+    {
+        "id": "627af2325296c02d",
+        "type": "debug",
+        "z": "abd59f26d7ca8c40",
+        "name": "debug 1",
+        "active": false,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 730,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "881d7a42599b414d",
+        "type": "http in",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Recibir Whatsapp",
+        "url": "/webhook/whatsapp",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 200,
+        "wires": [
+            [
+                "b0ae2b4ff0e414cc",
+                "d0ee57850770d2e2"
+            ]
+        ]
+    },
+    {
+        "id": "b0ae2b4ff0e414cc",
+        "type": "function",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Confirmar Recepcion",
+        "func": "msg.statusCode = 200;\n\nmsg.payload = {\n    received: true\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
+        "y": 300,
+        "wires": [
+            [
+                "01a0b0e70faeb315"
+            ]
+        ]
+    },
+    {
+        "id": "01a0b0e70faeb315",
+        "type": "http response",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "HTTP RESPONSE",
+        "statusCode": "",
+        "headers": {},
+        "x": 710,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "d0ee57850770d2e2",
+        "type": "function",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Validar mensaje",
+        "func": "const body = msg.payload;\nconst data = body?.data;\nconst key = data?.key;\n\nconst autorizado = env.get(\"WHATSAPP_AUTHORIZED_NUMBER\");\nconst instancia = env.get(\"WHATSAPP_INSTANCE\");\n\n// Validar evento e instancia\nif (body?.event !== \"messages.upsert\") {\n    return null;\n}\n\nif (body.instance !== instancia) {\n    return null;\n}\n\n// Ignorar mensajes propios\nif (!key || key.fromMe !== false) {\n    return null;\n}\n\n// Ignorar grupos y otros chats no individuales\nif (!key.remoteJid ||\n    !/@(s\\.whatsapp\\.net|lid)$/.test(key.remoteJid)) {\n    return null;\n}\n\n// Obtener números telefónicos disponibles\nconst numeros = [\n    key.remoteJid,\n    key.remoteJidAlt\n]\n    .filter(jid =>\n        typeof jid === \"string\" &&\n        /^\\d+@s\\.whatsapp\\.net$/.test(jid)\n    )\n    .map(jid => jid.split(\"@\")[0]);\n\n// Verificar autorización\nif (!autorizado || !numeros.includes(autorizado)) {\n    return null;\n}\n\n// Extraer texto\nconst texto =\n    data.message?.conversation ??\n    data.message?.extendedTextMessage?.text;\n\nif (typeof texto !== \"string\" || !texto.trim()) {\n    return null;\n}\n\n// Normalizar mensaje\nmsg.whatsapp = {\n    numero: autorizado,\n    texto: texto.trim(),\n    mensajeId: key.id,\n    instancia: instancia\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 100,
+        "wires": [
+            [
+                "d11e5b4e032bc07f"
+            ]
+        ]
+    },
+    {
+        "id": "3371c235737c98f0",
+        "type": "link out",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Ir a conversaciones",
+        "mode": "link",
+        "links": [
+            "96782d814b8731d0"
+        ],
+        "x": 895,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "d11e5b4e032bc07f",
+        "type": "function",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Registrar mensaje",
+        "func": "const wa = msg.whatsapp;\n\nif (!wa?.mensajeId) {\n    node.warn(\"Mensaje sin identificador\");\n    return null;\n}\n\nmsg.query = `\n    INSERT INTO mensajes_procesados (\n        instancia,\n        mensaje_id,\n        telefono\n    )\n    VALUES ($1, $2, $3)\n\n    ON CONFLICT (instancia, mensaje_id)\n    DO NOTHING\n\n    RETURNING mensaje_id\n`;\n\nmsg.params = [\n    wa.instancia,\n    wa.mensajeId,\n    wa.numero\n];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 670,
+        "y": 100,
+        "wires": [
+            [
+                "c8289f223ffdd789"
+            ]
+        ]
+    },
+    {
+        "id": "4a783d6fdd3b38f1",
+        "type": "function",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Filtrar duplicado",
+        "func": "if (!Array.isArray(msg.payload) ||\n    msg.payload.length === 0) {\n\n    return null;\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 720,
+        "y": 180,
+        "wires": [
+            [
+                "3371c235737c98f0"
+            ]
+        ]
+    },
+    {
+        "id": "c8289f223ffdd789",
+        "type": "postgresql",
+        "z": "3502a6fcb4f9c2fe",
+        "name": "Comprobar duplicado",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 480,
+        "y": 180,
+        "wires": [
+            [
+                "4a783d6fdd3b38f1"
+            ]
+        ]
+    },
+    {
+        "id": "96782d814b8731d0",
+        "type": "link in",
+        "z": "ec1c886107ad3441",
+        "name": "Entrada conversación",
+        "links": [
+            "3371c235737c98f0"
+        ],
+        "x": 145,
+        "y": 80,
+        "wires": [
+            [
+                "154a7c345c9c81e1"
+            ]
+        ]
+    },
+    {
+        "id": "154a7c345c9c81e1",
+        "type": "function",
+        "z": "ec1c886107ad3441",
+        "name": "Consultar estado",
+        "func": "msg.query = `\n    SELECT\n        COALESCE(c.estado_actual, 'menu')\n            AS estado_actual,\n\n        COALESCE(c.datos_temporales, '{}'::jsonb)\n            AS datos_temporales,\n\n        (NOW() AT TIME ZONE\n            'America/Argentina/Buenos_Aires')::date::text\n            AS hoy,\n\n        ((NOW() AT TIME ZONE\n            'America/Argentina/Buenos_Aires')::date + 1)::text\n            AS manana,\n\n        (\n            SELECT COALESCE(\n                jsonb_agg(\n                    jsonb_build_object(\n                        'id', p.id,\n                        'nombre', p.nombre,\n                        'presentaciones', (\n                            SELECT jsonb_agg(\n                                jsonb_build_object(\n                                    'id', pr.id,\n                                    'nombre', pr.nombre,\n                                    'cantidad', pr.cantidad,\n                                    'precio', pr.precio::text\n                                )\n                                ORDER BY pr.cantidad\n                            )\n                            FROM presentaciones pr\n                            WHERE pr.producto_id = p.id\n                            AND pr.activo = TRUE\n                        )\n                    )\n                    ORDER BY p.id\n                ),\n                '[]'::jsonb\n            )\n            FROM productos p\n            WHERE p.activo = TRUE\n            AND EXISTS (\n                SELECT 1\n                FROM presentaciones pr\n                WHERE pr.producto_id = p.id\n                AND pr.activo = TRUE\n            )\n        ) AS catalogo,\n\n(\n    SELECT COALESCE(\n        jsonb_agg(\n            jsonb_build_object(\n                'id', pe.id,\n'fecha_actualizacion', pe.fecha_actualizacion::text,\n'cliente', pe.cliente,\n                'fecha_entrega', pe.fecha_entrega::text,\n                'total', pe.total,\n                'sena', pe.sena,\n                'saldo', pe.saldo,\n                'productos', (\n                    SELECT COALESCE(\n                        jsonb_agg(\n                            jsonb_build_object(\n                                'producto_id', p.id,\n                                'presentacion_id', pr.id,\n                                'producto', p.nombre,\n                                'presentacion', pr.nombre,\n                                'cantidad', pd.cantidad,\n                                'unidades', pr.cantidad,\n                                'precio', pd.precio_presentacion,\n                                'subtotal', pd.subtotal\n                            )\n                            ORDER BY pd.id\n                        ),\n                        '[]'::jsonb\n                    )\n                    FROM pedido_detalles pd\n                    JOIN presentaciones pr\n                        ON pr.id = pd.presentacion_id\n                    JOIN productos p\n                        ON p.id = pr.producto_id\n                    WHERE pd.pedido_id = pe.id\n                )\n            )\n            ORDER BY pe.fecha_entrega, pe.id\n        ),\n        '[]'::jsonb\n    )\n    FROM pedidos pe\n    WHERE pe.estado = 'pendiente'\n) AS pedidos_pendientes\n\n    FROM (SELECT $1::text AS telefono) t\n\n    LEFT JOIN conversaciones c\n        ON c.telefono = t.telefono\n`;\n\nmsg.params = [msg.whatsapp.numero];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 80,
+        "wires": [
+            [
+                "93d5ec188954ce04"
+            ]
+        ]
+    },
+    {
+        "id": "93d5ec188954ce04",
+        "type": "postgresql",
+        "z": "ec1c886107ad3441",
+        "name": "Obtener conversación",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 560,
+        "y": 80,
+        "wires": [
+            [
+                "da834cd6b5ab73bb"
+            ]
+        ]
+    },
+    {
+        "id": "da834cd6b5ab73bb",
+        "type": "function",
+        "z": "ec1c886107ad3441",
+        "name": "Máquina de estados",
+        "func": "const texto = msg.whatsapp.texto.trim();\nconst opcion = texto.toUpperCase();\n\nconst fila = msg.payload[0];\n\nlet estado = fila.estado_actual;\nlet datos = fila.datos_temporales || {};\nlet respuesta = \"\";\n\nconst catalogo = fila.catalogo || [];\nconst pendientes = fila.pedidos_pendientes || [];\n\nconst moneda = valor =>\n    \"$\" + Number(valor).toLocaleString(\"es-AR\", {\n        maximumFractionDigits: 2\n    });\n\nconst menu = `🧁 *Dulce Cloe*\n\n1️⃣ Nuevo pedido\n2️⃣ Ver pedidos\n\nRespondé con el número de la opción.\n\nEscribí MENU para volver al inicio.`;\n\nconst menuFecha = `📅 *Fecha de entrega*\n\n1️⃣ Hoy\n2️⃣ Mañana\n3️⃣ Otra fecha\n\nSeleccioná una opción.`;\n\nfunction menuProductos() {\n    return \"🧁 *Seleccioná un producto*\\n\\n\" +\n        catalogo.map(p =>\n            `${p.id}. ${p.nombre}`\n        ).join(\"\\n\") +\n        \"\\n\\nIngresá el número del producto.\";\n}\n\nfunction menuPresentaciones(producto) {\n    return `*${producto.nombre}*\\n\\n` +\n        producto.presentaciones.map((p, i) =>\n            `${i + 1}. ${p.nombre} - ${moneda(p.precio)}`\n        ).join(\"\\n\") +\n        \"\\n\\nSeleccioná una presentación.\";\n}\n\nfunction enteroPositivo(valor) {\n    return /^\\d+$/.test(valor) &&\n        Number.isSafeInteger(Number(valor)) &&\n        Number(valor) > 0;\n}\n\nfunction calcularTotalCentavos() {\n    return datos.productos.reduce(\n        (total, p) =>\n            total + p.cantidad *\n            Math.round(Number(p.precio) * 100),\n        0\n    );\n}\n\nfunction resumenProductos() {\n    return datos.productos.map(p =>\n        `• ${p.producto}\\n` +\n        `  ${p.cantidad} x ${p.presentacion}` +\n        ` — ${moneda(p.cantidad * Number(p.precio))}`\n    ).join(\"\\n\");\n}\n\nfunction resumenPedido() {\n\n    const fecha = datos.fecha_entrega\n        .split(\"-\").reverse().join(\"/\");\n\n    return `📋 *${datos.modo === \"editar\"\n    ? \"Confirmar modificación #\" + datos.pedido_id\n    : \"Confirmar pedido\"}*\n\n👤 Cliente: ${datos.cliente}\n📅 Entrega: ${fecha}\n\n${resumenProductos()}\n\n💰 Total: ${moneda(datos.total)}\n💵 Seña: ${moneda(datos.sena)}\n💳 Saldo: ${moneda(datos.saldo)}\n\n1️⃣ Confirmar pedido\n2️⃣ Modificar seña\n3️⃣ Cancelar pedido`;\n}\n\nfunction registrarPedido() {\n\n    msg.query = `\n        WITH conversacion_confirmada AS (\n\n            UPDATE conversaciones\n            SET estado_actual = 'menu',\n                datos_temporales = '{}'::jsonb,\n                fecha_actualizacion = NOW()\n\n            WHERE telefono = $1\n            AND estado_actual = 'esperando_confirmacion'\n            AND datos_temporales = $2::jsonb\n\n            RETURNING telefono\n\n        ), nuevo_pedido AS (\n\n            INSERT INTO pedidos (\n                cliente,\n                fecha_entrega,\n                total,\n                sena,\n                estado\n            )\n\n            SELECT\n                $3,\n                $4::date,\n                $5::numeric,\n                $6::numeric,\n                'pendiente'\n\n            FROM conversacion_confirmada\n\n            RETURNING id\n\n        ), nuevos_detalles AS (\n\n            INSERT INTO pedido_detalles (\n                pedido_id,\n                presentacion_id,\n                cantidad,\n                precio_presentacion\n            )\n\n            SELECT\n                np.id,\n                pr.presentacion_id,\n                pr.cantidad,\n                pr.precio\n\n            FROM nuevo_pedido np\n\n            CROSS JOIN jsonb_to_recordset($7::jsonb)\n            AS pr(\n                presentacion_id integer,\n                cantidad integer,\n                precio numeric\n            )\n\n            RETURNING id\n        )\n\n        SELECT\n            np.id AS pedido_id,\n            'menu' AS estado_actual,\n            (SELECT COUNT(*) FROM nuevos_detalles)\n                AS detalles_registrados\n\n        FROM nuevo_pedido np\n    `;\n\n    msg.params = [\n        msg.whatsapp.numero,\n        JSON.stringify(datos),\n        datos.cliente,\n        datos.fecha_entrega,\n        datos.total,\n        datos.sena,\n        JSON.stringify(datos.productos)\n    ];\n\n    msg.operacion = \"registrar_pedido\";\n    msg.respuesta = \"Pedido registrado\";\n\n    return msg;\n}\n\nfunction actualizarPedido() {\n\n    msg.query = `\n        WITH pedido_actualizado AS (\n\n            UPDATE pedidos\n\n            SET total = $4::numeric,\n                sena = $5::numeric,\n                fecha_actualizacion = clock_timestamp()\n\n            WHERE id = $3::integer\n            AND estado = 'pendiente'\n            AND fecha_actualizacion = $6::timestamptz\n\n            AND EXISTS (\n                SELECT 1\n                FROM conversaciones\n                WHERE telefono = $1\n                AND estado_actual = 'esperando_confirmacion'\n                AND datos_temporales = $2::jsonb\n            )\n\n            RETURNING id\n\n        ), detalles_eliminados AS (\n\n            DELETE FROM pedido_detalles pd\n\n            USING pedido_actualizado pa\n\n            WHERE pd.pedido_id = pa.id\n\n            AND NOT EXISTS (\n                SELECT 1\n                FROM jsonb_to_recordset($7::jsonb)\n                AS pr(presentacion_id integer)\n                WHERE pr.presentacion_id = pd.presentacion_id\n            )\n\n            RETURNING pd.id\n\n        ), detalles_actualizados AS (\n\n            INSERT INTO pedido_detalles (\n                pedido_id,\n                presentacion_id,\n                cantidad,\n                precio_presentacion\n            )\n\n            SELECT\n                pa.id,\n                pr.presentacion_id,\n                pr.cantidad,\n                pr.precio\n\n            FROM pedido_actualizado pa\n\n            CROSS JOIN jsonb_to_recordset($7::jsonb)\n            AS pr(\n                presentacion_id integer,\n                cantidad integer,\n                precio numeric\n            )\n\n            ON CONFLICT (pedido_id, presentacion_id)\n            DO UPDATE SET\n                cantidad = EXCLUDED.cantidad,\n                precio_presentacion =\n                    EXCLUDED.precio_presentacion\n\n            RETURNING id\n\n        ), conversacion_finalizada AS (\n\n            UPDATE conversaciones\n\n            SET estado_actual = 'menu',\n                datos_temporales = '{}'::jsonb,\n                fecha_actualizacion = NOW()\n\n            WHERE telefono = $1\n            AND EXISTS (\n                SELECT 1 FROM pedido_actualizado\n            )\n\n            RETURNING telefono\n        )\n\n        SELECT\n            pa.id AS pedido_id,\n            'menu' AS estado_actual,\n            (SELECT COUNT(*) FROM detalles_actualizados)\n                AS detalles_registrados\n\n        FROM pedido_actualizado pa\n    `;\n\n    msg.params = [\n        msg.whatsapp.numero,\n        JSON.stringify(datos),\n        datos.pedido_id,\n        datos.total,\n        datos.sena,\n        datos.fecha_actualizacion,\n        JSON.stringify(datos.productos)\n    ];\n\n    msg.operacion = \"actualizar_pedido\";\n    msg.respuesta = \"Pedido actualizado\";\n\n    return msg;\n}\n\nfunction listarPendientes() {\n\n    if (pendientes.length === 0) {\n        return \"📋 No hay pedidos pendientes.\";\n    }\n\n    return \"📋 *Pedidos pendientes*\\n\\n\" +\n\n        pendientes.map(p =>\n\n            `*#${p.id} — ${p.cliente}*\\n` +\n            `📅 Entrega: ${p.fecha_entrega.split(\"-\").reverse().join(\"/\")}\\n` +\n            `💰 Total: ${moneda(p.total)}\\n` +\n            `💳 Saldo: ${moneda(p.saldo)}`\n\n        ).join(\"\\n\\n\") +\n\n        \"\\n\\nIngresá el número de pedido para ver sus detalles.\" +\n        \"\\nEscribí MENU para volver al inicio.\";\n}\n\nfunction detallePedido(pedido) {\n\n    const productos = pedido.productos.map(p =>\n\n        `• ${p.producto}\\n` +\n        `  ${p.cantidad} x ${p.presentacion}` +\n        ` — ${moneda(p.subtotal)}`\n\n    ).join(\"\\n\");\n\n    return `📋 *Pedido #${pedido.id}*\n\n👤 Cliente: ${pedido.cliente}\n📅 Entrega: ${pedido.fecha_entrega.split(\"-\").reverse().join(\"/\")}\n\n${productos}\n\n💰 Total: ${moneda(pedido.total)}\n💵 Seña: ${moneda(pedido.sena)}\n💳 Saldo: ${moneda(pedido.saldo)}\n\nEstado: Pendiente\n\n1️⃣ Modificar pedido\n2️⃣ Volver a pedidos pendientes\n\nEscribí MENU para volver al inicio.`;\n}\n\nif (opcion === \"MENU\") {\n\n    estado = \"menu\";\n    datos = {};\n    respuesta = menu;\n\n} else {\n\n    switch (estado) {\n\n        case \"menu\":\n\n            if (opcion === \"1\") {\n                datos = { productos: [] };\n                estado = \"esperando_cliente\";\n                respuesta = \"¿Cuál es el nombre del cliente?\";\n\n            } else if (opcion === \"2\") {\n\n                datos = {};\n\n                if (pendientes.length > 0) {\n                    estado = \"esperando_pedido\";\n                    respuesta = listarPendientes();\n                } else {\n                    estado = \"menu\";\n                    respuesta = listarPendientes() + \"\\n\\n\" + menu;\n                }\n\n            } else {\n                respuesta = menu;\n            }\n\n            break;\n\n        case \"esperando_cliente\":\n\n            if (texto.length < 2 || texto.length > 150) {\n                respuesta = \"Ingresá un nombre válido.\";\n\n            } else {\n                datos.cliente = texto;\n                estado = \"esperando_fecha\";\n                respuesta = menuFecha;\n            }\n\n            break;\n\n        case \"esperando_fecha\":\n\n            if (opcion === \"1\" || opcion === \"2\") {\n\n                datos.fecha_entrega =\n                    opcion === \"1\" ? fila.hoy : fila.manana;\n\n                estado = \"esperando_producto\";\n                respuesta = menuProductos();\n\n            } else if (opcion === \"3\") {\n\n                estado = \"esperando_fecha_manual\";\n\n                respuesta =\n                    \"Ingresá la fecha en formato DD/MM/AAAA.\\n\" +\n                    \"Ejemplo: 15/12/2026\";\n\n            } else {\n                respuesta = menuFecha;\n            }\n\n            break;\n\n        case \"esperando_fecha_manual\": {\n\n            const partes = texto.match(\n                /^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/\n            );\n\n            if (!partes) {\n                respuesta = \"Formato inválido. Usá DD/MM/AAAA.\";\n                break;\n            }\n\n            const [, dia, mes, anio] = partes;\n            const fecha = `${anio}-${mes}-${dia}`;\n            const comprobacion = new Date(\n                fecha + \"T00:00:00Z\"\n            );\n\n            if (\n                Number.isNaN(comprobacion.getTime()) ||\n                comprobacion.toISOString().slice(0, 10) !== fecha\n            ) {\n                respuesta = \"La fecha ingresada no existe.\";\n                break;\n            }\n\n            if (fecha < fila.hoy) {\n                respuesta =\n                    \"La fecha de entrega no puede ser anterior a hoy.\";\n                break;\n            }\n\n            datos.fecha_entrega = fecha;\n            estado = \"esperando_producto\";\n            respuesta = menuProductos();\n\n            break;\n        }\n\n        case \"esperando_producto\": {\n\n            const producto = enteroPositivo(texto)\n                ? catalogo.find(p => p.id === Number(texto))\n                : null;\n\n            if (!producto) {\n                respuesta = \"Opción inválida.\\n\\n\" + menuProductos();\n                break;\n            }\n\n            datos.producto_actual = producto.id;\n\n            // Si tiene una sola presentación,\n            // pasar directamente a la cantidad.\n            if (producto.presentaciones.length === 1) {\n\n                const pr = producto.presentaciones[0];\n\n                datos.presentacion_actual = pr.id;\n                estado = \"esperando_cantidad\";\n\n                respuesta =\n                    `*${producto.nombre}*\\n` +\n                    `${pr.nombre}: ${moneda(pr.precio)}\\n\\n` +\n                    \"¿Cuántas querés agregar?\";\n\n            } else {\n\n                estado = \"esperando_presentacion\";\n                respuesta = menuPresentaciones(producto);\n            }\n\n            break;\n        }\n\n        case \"esperando_presentacion\": {\n\n            const producto = catalogo.find(\n                p => p.id === datos.producto_actual\n            );\n\n            if (!producto) {\n                estado = \"esperando_producto\";\n                respuesta = menuProductos();\n                break;\n            }\n\n            const pr = enteroPositivo(texto)\n                ? producto.presentaciones[Number(texto) - 1]\n                : null;\n\n            if (!pr) {\n                respuesta =\n                    \"Opción inválida.\\n\\n\" +\n                    menuPresentaciones(producto);\n                break;\n            }\n\n            datos.presentacion_actual = pr.id;\n            estado = \"esperando_cantidad\";\n\n            respuesta =\n                `*${producto.nombre}*\\n` +\n                `${pr.nombre}: ${moneda(pr.precio)}\\n\\n` +\n                \"¿Cuántas querés agregar?\";\n\n            break;\n        }\n\n        case \"esperando_cantidad\": {\n\n            if (!enteroPositivo(texto) || Number(texto) > 100) {\n                respuesta =\n                    \"Ingresá una cantidad entera entre 1 y 100.\";\n                break;\n            }\n\n            const producto = catalogo.find(\n                p => p.id === datos.producto_actual\n            );\n\n            const pr = producto?.presentaciones.find(\n                p => p.id === datos.presentacion_actual\n            );\n\n            if (!producto || !pr) {\n                estado = \"esperando_producto\";\n                respuesta = menuProductos();\n                break;\n            }\n\n            const cantidad = Number(texto);\n\n            const existente = datos.productos.find(\n                p => p.presentacion_id === pr.id\n            );\n\n            if (existente) {\n\n                if (existente.cantidad + cantidad > 100) {\n                    respuesta =\n                        \"El máximo es 100 por presentación.\";\n                    break;\n                }\n\n                existente.cantidad += cantidad;\n\n            } else {\n\n                datos.productos.push({\n                    producto_id: producto.id,\n                    presentacion_id: pr.id,\n                    producto: producto.nombre,\n                    presentacion: pr.nombre,\n                    unidades: pr.cantidad,\n                    cantidad: cantidad,\n                    precio: pr.precio\n                });\n            }\n\n            delete datos.producto_actual;\n            delete datos.presentacion_actual;\n\n            datos.total = calcularTotalCentavos() / 100;\n\n            estado = \"esperando_continuar\";\n\n            respuesta =\n                \"✅ *Producto agregado*\\n\\n\" +\n                resumenProductos() +\n                `\\n\\n*Total: ${moneda(datos.total)}*\\n\\n` +\n                \"1️⃣ Agregar otro producto\\n\" +\n                \"2️⃣ Finalizar selección\";\n\n            break;\n        }\n\n        case \"esperando_continuar\":\n\n            if (opcion === \"1\") {\n\n                estado = \"esperando_producto\";\n                respuesta = menuProductos();\n\n            } else if (opcion === \"2\") {\n\n                estado = \"esperando_sena\";\n\n                respuesta =\n    `💰 *Total: ${moneda(datos.total)}*\\n\\n` +\n\n    (datos.modo === \"editar\"\n        ? `Seña anterior: ${moneda(datos.sena_anterior)}\\n\\n`\n        : \"\") +\n\n    \"¿Cuánto dinero entregó de seña?\\n\" +\n    \"Ingresá 0 si todavía no pagó.\";\n\n            } else {\n\n                respuesta =\n                    \"1️⃣ Agregar otro producto\\n\" +\n                    \"2️⃣ Finalizar selección\";\n            }\n\n            break;\n\n        case \"esperando_sena\": {\n\n            if (!/^\\d+([.,]\\d{1,2})?$/.test(texto)) {\n                respuesta =\n                    \"Ingresá un importe válido sin separador de miles.\\n\" +\n                    \"Ejemplo: 5000 o 5000,50\";\n                break;\n            }\n\n            const senaCentavos = Math.round(\n                Number(texto.replace(\",\", \".\")) * 100\n            );\n\n            const totalCentavos = calcularTotalCentavos();\n\n            if (\n                !Number.isSafeInteger(senaCentavos) ||\n                senaCentavos < 0 ||\n                senaCentavos > totalCentavos\n            ) {\n                respuesta =\n                    `La seña debe estar entre $0 y ` +\n                    `${moneda(totalCentavos / 100)}.`;\n                break;\n            }\n\n            datos.total = totalCentavos / 100;\n            datos.sena = senaCentavos / 100;\n            datos.saldo =\n                (totalCentavos - senaCentavos) / 100;\n\n            estado = \"esperando_confirmacion\";\n            respuesta = resumenPedido();\n\n            break;\n        }\n\n        case \"esperando_confirmacion\":\n\n            if (opcion === \"1\") {\n\n                if (datos.modo === \"editar\") {\n                    return actualizarPedido();\n                }\n\n                return registrarPedido();\n\n            } else if (opcion === \"2\") {\n\n                estado = \"esperando_sena\";\n\n                respuesta =\n                    `Total: ${moneda(datos.total)}\\n\\n` +\n                    \"Ingresá nuevamente el importe de la seña.\";\n\n            } else if (opcion === \"3\") {\n\n                estado = \"menu\";\n                datos = {};\n\n                respuesta =\n                    \"❌ Pedido cancelado.\\n\\n\" + menu;\n\n            } else {\n\n                respuesta = resumenPedido();\n\n            }\n\n            break;\n        case \"esperando_pedido\": {\n\n            const pedido = enteroPositivo(texto)\n                ? pendientes.find(p => p.id === Number(texto))\n                : null;\n\n            if (!pedido) {\n\n                if (pendientes.length === 0) {\n                    estado = \"menu\";\n                    datos = {};\n                    respuesta = listarPendientes() + \"\\n\\n\" + menu;\n                } else {\n                    respuesta =\n                        \"Pedido inválido o no disponible.\\n\\n\" +\n                        listarPendientes();\n                }\n\n                break;\n            }\n\n            datos = {\n                pedido_id: pedido.id\n            };\n\n            estado = \"viendo_pedido\";\n            respuesta = detallePedido(pedido);\n\n            break;\n        }\n\n        case \"viendo_pedido\": {\n\n            const pedido = pendientes.find(\n                p => p.id === datos.pedido_id\n            );\n\n            if (!pedido) {\n                estado = \"menu\";\n                datos = {};\n                respuesta =\n                    \"El pedido ya no está pendiente.\\n\\n\" + menu;\n                break;\n            }\n\n            if (opcion === \"1\") {\n\n    datos = {\n        modo: \"editar\",\n        pedido_id: pedido.id,\n        cliente: pedido.cliente,\n        fecha_entrega: pedido.fecha_entrega,\n        fecha_actualizacion: pedido.fecha_actualizacion,\n        sena_anterior: pedido.sena,\n        productos: []\n    };\n\n    estado = \"esperando_producto\";\n\n    respuesta =\n        `✏️ *Modificar pedido #${pedido.id}*\\n\\n` +\n        `Cliente: ${pedido.cliente}\\n\\n` +\n        \"Seleccioná nuevamente todos los productos \" +\n        \"que debe contener el pedido.\\n\\n\" +\n        menuProductos();\n\n            } else if (opcion === \"2\") {\n\n                datos = {};\n                estado = \"esperando_pedido\";\n                respuesta = listarPendientes();\n\n            } else {\n\n                respuesta = detallePedido(pedido);\n\n            }\n\n            break;\n        }\n        default:\n\n            estado = \"menu\";\n            datos = {};\n            respuesta = menu;\n    }\n}\n\nmsg.respuesta = respuesta;\n\nmsg.query = `\n    INSERT INTO conversaciones (\n        telefono,\n        estado_actual,\n        datos_temporales\n    )\n    VALUES ($1, $2, $3::jsonb)\n\n    ON CONFLICT (telefono)\n    DO UPDATE SET\n        estado_actual = EXCLUDED.estado_actual,\n        datos_temporales = EXCLUDED.datos_temporales,\n        fecha_actualizacion = NOW()\n\n    RETURNING estado_actual\n`;\n\nmsg.params = [\n    msg.whatsapp.numero,\n    estado,\n    JSON.stringify(datos)\n];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 160,
+        "wires": [
+            [
+                "e39a0fb151e81f43"
+            ]
+        ]
+    },
+    {
+        "id": "aa96fc9eab625f1e",
+        "type": "function",
+        "z": "ec1c886107ad3441",
+        "name": "Recuperar respuesta",
+        "func": "if (\n    msg.operacion === \"registrar_pedido\" ||\n    msg.operacion === \"actualizar_pedido\"\n) {\n\n    const resultado = msg.payload?.[0];\n\n    const editando =\n        msg.operacion === \"actualizar_pedido\";\n\n    if (!resultado?.pedido_id) {\n\n        msg.respuesta = editando\n            ? \"⚠️ El pedido cambió o ya no está pendiente. \" +\n            \"Escribí MENU y volvé a consultarlo.\"\n\n            : \"⚠️ No se pudo confirmar el pedido. \" +\n            \"Escribí MENU para volver al inicio.\";\n\n    } else {\n\n        const accion = editando\n            ? \"actualizado\"\n            : \"registrado\";\n\n        msg.respuesta =\n            `✅ *Pedido #${resultado.pedido_id} ` +\n            `${accion} correctamente.*\\n\\n` +\n            \"Estado: Pendiente\\n\\n\" +\n            \"🧁 *Dulce Cloe*\\n\\n\" +\n            \"1️⃣ Nuevo pedido\\n\" +\n            \"2️⃣ Ver pedidos\";\n    }\n\n} else if (!msg.payload?.length || !msg.respuesta) {\n\n    node.error(\n        \"No se pudo guardar la conversación\",\n        msg\n    );\n\n    return null;\n}\n\ndelete msg.query;\ndelete msg.params;\ndelete msg.operacion;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 240,
+        "wires": [
+            [
+                "0db04a5615ba433d"
+            ]
+        ]
+    },
+    {
+        "id": "e39a0fb151e81f43",
+        "type": "postgresql",
+        "z": "ec1c886107ad3441",
+        "name": "Guardar conversación",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 660,
+        "y": 160,
+        "wires": [
+            [
+                "aa96fc9eab625f1e"
+            ]
+        ]
+    },
+    {
+        "id": "0db04a5615ba433d",
+        "type": "link out",
+        "z": "ec1c886107ad3441",
+        "name": "Ir a enviar WhatsApp",
+        "mode": "link",
+        "links": [
+            "08aa66f26824c39b"
+        ],
+        "x": 645,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "b34850da10bd15c5",
+        "type": "function",
+        "z": "65c628a861e8f7bc",
+        "name": "Preparar respuesta",
+        "func": "const api = env.get(\"EVOLUTION_API_URL\");\nconst instancia = env.get(\"WHATSAPP_INSTANCE\");\n\nmsg.url = `${api}/message/sendText/${instancia}`;\n\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"apikey\": env.get(\"EVOLUTION_API_KEY\")\n};\n\nmsg.payload = {\n    number: msg.whatsapp.numero,\n    text: msg.respuesta\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 530.0000305175781,
+        "y": 150,
+        "wires": [
+            [
+                "732262954112a7a9"
+            ]
+        ]
+    },
+    {
+        "id": "732262954112a7a9",
+        "type": "http request",
+        "z": "65c628a861e8f7bc",
+        "name": "Enviar Whatsapp",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 360.0000305175781,
+        "y": 250,
+        "wires": [
+            [
+                "fc87b326d159dc06"
+            ]
+        ]
+    },
+    {
+        "id": "08aa66f26824c39b",
+        "type": "link in",
+        "z": "65c628a861e8f7bc",
+        "name": "Entrada respuesta WhatsApp",
+        "links": [
+            "0db04a5615ba433d"
+        ],
+        "x": 285,
+        "y": 140,
+        "wires": [
+            [
+                "b34850da10bd15c5"
+            ]
+        ]
+    },
+    {
+        "id": "fc87b326d159dc06",
+        "type": "debug",
+        "z": "65c628a861e8f7bc",
+        "name": "Debug respuesta",
+        "active": false,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 580.0000305175781,
+        "y": 250,
+        "wires": []
+    },
+    {
+        "id": "d4b373c2da049ef0",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener catálogo",
+        "url": "/api/catalogo",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 160,
+        "y": 60,
+        "wires": [
+            [
+                "b2adb84a7c7df3b8"
+            ]
+        ]
+    },
+    {
+        "id": "b2adb84a7c7df3b8",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 370,
+        "y": 60,
+        "wires": [
+            [
+                "a806b1c07001864d"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "a806b1c07001864d",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Consultar catálogo",
+        "func": "msg.query = `\n    SELECT\n        p.id,\n        p.nombre,\n\n        jsonb_agg(\n            jsonb_build_object(\n                'id', pr.id,\n                'nombre', pr.nombre,\n                'cantidad', pr.cantidad,\n                'precio', pr.precio\n            )\n            ORDER BY pr.cantidad\n        ) AS presentaciones\n\n    FROM productos p\n\n    JOIN presentaciones pr\n        ON pr.producto_id = p.id\n\n    WHERE p.activo = TRUE\n    AND pr.activo = TRUE\n\n    GROUP BY p.id, p.nombre\n\n    ORDER BY p.id\n`;\n\nmsg.params = [];\n\nreturn msg;",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 170,
+        "y": 140,
+        "wires": [
+            [
+                "ad9455df8cbc4c9d"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "ad9455df8cbc4c9d",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener productos",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 410,
+        "y": 140,
+        "wires": [
+            [
+                "b48bd125f2f8cbed"
+            ]
+        ]
+    },
+    {
+        "id": "b48bd125f2f8cbed",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder catálogo",
+        "func": "const productos = msg.payload;\n\nmsg.statusCode = 200;\n\nmsg.payload = {\n    ok: true,\n    cantidad: productos.length,\n    productos: productos\n};\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 700,
+        "y": 160,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "d7d2c2b222ad02d2",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Listar pedidos",
+        "url": "/api/pedidos",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 260,
+        "wires": [
+            [
+                "1b24d806e6ca59f8"
+            ]
+        ]
+    },
+    {
+        "id": "1b24d806e6ca59f8",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 370,
+        "y": 260,
+        "wires": [
+            [
+                "5f0f61f6d20f2a97"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "5f0f61f6d20f2a97",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Consultar pendientes",
+        "func": "const fecha = msg.solicitud.query.fecha;\n\nif (fecha !== undefined) {\n\n    const formatoValido =\n        typeof fecha === \"string\" &&\n        /^\\d{4}-\\d{2}-\\d{2}$/.test(fecha);\n\n    const fechaObj = formatoValido\n        ? new Date(fecha + \"T00:00:00Z\")\n        : null;\n\n    if (\n        !fechaObj ||\n        fecha.startsWith(\"0000\") ||\n        Number.isNaN(fechaObj.getTime()) ||\n        fechaObj.toISOString().slice(0, 10) !== fecha\n    ) {\n\n        msg.statusCode = 400;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"Fecha inválida. Usá AAAA-MM-DD.\"\n        };\n\n        return [null, msg];\n    }\n}\n\nmsg.query = `\n    SELECT\n        id,\n        cliente,\n        fecha_registro,\n        fecha_entrega::text,\n        total,\n        sena,\n        saldo,\n        estado,\n        fecha_actualizacion::text\n\n    FROM pedidos\n\n    WHERE estado = 'pendiente'\n\n    AND (\n        $1::date IS NULL\n        OR fecha_entrega = $1::date\n    )\n\n    ORDER BY fecha_entrega, id\n`;\n\nmsg.params = [fecha ?? null];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 180,
+        "y": 340,
+        "wires": [
+            [
+                "76c585412d87c5b4"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "76c585412d87c5b4",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener pendientes",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 410,
+        "y": 340,
+        "wires": [
+            [
+                "45f765a0c8141a9f"
+            ]
+        ]
+    },
+    {
+        "id": "45f765a0c8141a9f",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder pendientes",
+        "func": "const pedidos = msg.payload.map(p => ({\n    ...p,\n    total: Number(p.total),\n    sena: Number(p.sena),\n    saldo: Number(p.saldo)\n}));\n\nmsg.statusCode = 200;\n\nmsg.payload = {\n    ok: true,\n    cantidad: pedidos.length,\n    pedidos: pedidos\n};\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 660,
+        "y": 320,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "28326ca81026b64e",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Detalle pedido",
+        "url": "/api/pedidos/:id",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 420,
+        "wires": [
+            [
+                "6e4ea003dfb6fbd3"
+            ]
+        ]
+    },
+    {
+        "id": "0efeed1f4e37e8a3",
+        "type": "http response",
+        "z": "92e2537ce90d5ce3",
+        "name": "Respuesta API",
+        "statusCode": "",
+        "headers": {},
+        "x": 1140,
+        "y": 980,
+        "wires": []
+    },
+    {
+        "id": "6e4ea003dfb6fbd3",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 370,
+        "y": 420,
+        "wires": [
+            [
+                "a6cec6964f42404f"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "a6cec6964f42404f",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Consultar detalle",
+        "func": "const id = msg.solicitud.params.id;\n\nif (\n    typeof id !== \"string\" ||\n    !/^\\d+$/.test(id) ||\n    !Number.isSafeInteger(Number(id)) ||\n    Number(id) <= 0 ||\n    Number(id) > 2147483647\n) {\n\n    msg.statusCode = 400;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Identificador de pedido inválido\"\n    };\n\n    return [null, msg];\n}\n\nmsg.query = `\n    SELECT\n        pe.id,\n        pe.cliente,\n        pe.fecha_registro,\n        pe.fecha_entrega::text,\n        pe.total,\n        pe.sena,\n        pe.saldo,\n        pe.estado,\n        pe.fecha_entregado,\n        pe.fecha_actualizacion::text,\n\n        (\n            SELECT COALESCE(\n                jsonb_agg(\n                    jsonb_build_object(\n                        'id', pd.id,\n                        'producto_id', p.id,\n                        'producto', p.nombre,\n                        'presentacion_id', pr.id,\n                        'presentacion', pr.nombre,\n                        'unidades', pr.cantidad,\n                        'cantidad', pd.cantidad,\n                        'precio', pd.precio_presentacion,\n                        'subtotal', pd.subtotal\n                    )\n                    ORDER BY pd.id\n                ),\n                '[]'::jsonb\n            )\n\n            FROM pedido_detalles pd\n\n            JOIN presentaciones pr\n                ON pr.id = pd.presentacion_id\n\n            JOIN productos p\n                ON p.id = pr.producto_id\n\n            WHERE pd.pedido_id = pe.id\n\n        ) AS productos\n\n    FROM pedidos pe\n\n    WHERE pe.id = $1\n`;\n\nmsg.params = [Number(id)];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 170,
+        "y": 500,
+        "wires": [
+            [
+                "02a12a6b4238203a"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "02a12a6b4238203a",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener productos",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 410,
+        "y": 500,
+        "wires": [
+            [
+                "4de159ecc2042e8b"
+            ]
+        ]
+    },
+    {
+        "id": "4de159ecc2042e8b",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder detalle",
+        "func": "const pedido = msg.payload?.[0];\n\nif (!pedido) {\n\n    msg.statusCode = 404;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Pedido no encontrado\"\n    };\n\n} else {\n\n    pedido.total = Number(pedido.total);\n    pedido.sena = Number(pedido.sena);\n    pedido.saldo = Number(pedido.saldo);\n\n    msg.statusCode = 200;\n\n    msg.payload = {\n        ok: true,\n        pedido: pedido\n    };\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 670,
+        "y": 520,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "cb06123ed26d542b",
+        "type": "catch",
+        "z": "92e2537ce90d5ce3",
+        "name": "Capturar errores API",
+        "scope": null,
+        "uncaught": false,
+        "x": 130,
+        "y": 600,
+        "wires": [
+            [
+                "80adf9f5a58adcfb"
+            ]
+        ]
+    },
+    {
+        "id": "80adf9f5a58adcfb",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Error API",
+        "func": "delete msg.query;\ndelete msg.params;\ndelete msg.auth;\ndelete msg.solicitud;\ndelete msg.error;\n\nmsg.statusCode = 500;\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nmsg.payload = {\n    ok: false,\n    mensaje: \"Error interno del servidor\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 600,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "bb4a3c6a9d5940b4",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Modificar pedido",
+        "url": "/api/pedidos/:id",
+        "method": "put",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 700,
+        "wires": [
+            [
+                "3dc92f66a41999d2"
+            ]
+        ]
+    },
+    {
+        "id": "3dc92f66a41999d2",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 330,
+        "y": 700,
+        "wires": [
+            [
+                "b09980527b3d8d6c"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "b09980527b3d8d6c",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Validar modificación",
+        "func": "const id = msg.solicitud.params.id;\nconst body = msg.solicitud.body;\n\nfunction rechazar(mensaje) {\n\n    msg.statusCode = 400;\n\n    msg.payload = {\n        ok: false,\n        mensaje: mensaje\n    };\n\n    return [null, msg];\n}\n\n// Validar identificador.\nif (\n    typeof id !== \"string\" ||\n    !/^\\d+$/.test(id) ||\n    !Number.isSafeInteger(Number(id)) ||\n    Number(id) <= 0 ||\n    Number(id) > 2147483647\n) {\n    return rechazar(\"Identificador inválido\");\n}\n\n// Validar cuerpo.\nif (\n    !body ||\n    typeof body !== \"object\" ||\n    Array.isArray(body)\n) {\n    return rechazar(\"Datos inválidos\");\n}\n\n// Permitir únicamente los campos autorizados.\nconst permitidos = [\n    \"fecha_actualizacion\",\n    \"sena\",\n    \"productos\"\n];\n\nif (\n    Object.keys(body).some(\n        campo => !permitidos.includes(campo)\n    )\n) {\n    return rechazar(\"Campos no permitidos\");\n}\n\n// Validar versión del pedido.\nif (\n    typeof body.fecha_actualizacion !== \"string\" ||\n    body.fecha_actualizacion.length > 80 ||\n    !Number.isFinite(\n        Date.parse(body.fecha_actualizacion)\n    )\n) {\n    return rechazar(\"Versión del pedido inválida\");\n}\n\n// Validar seña.\nif (\n    typeof body.sena !== \"number\" ||\n    !Number.isFinite(body.sena) ||\n    body.sena < 0 ||\n    body.sena > 9999999999.99 ||\n    Math.abs(\n        body.sena * 100 -\n        Math.round(body.sena * 100)\n    ) > 0.001\n) {\n    return rechazar(\"Importe de seña inválido\");\n}\n\n// Validar productos.\nif (\n    !Array.isArray(body.productos) ||\n    body.productos.length === 0 ||\n    body.productos.length > 100\n) {\n    return rechazar(\n        \"El pedido debe contener productos\"\n    );\n}\n\nconst productos = [];\nconst utilizados = new Set();\n\nfor (const item of body.productos) {\n\n    if (\n        !item ||\n        typeof item !== \"object\" ||\n        Array.isArray(item) ||\n        Object.keys(item).some(\n            campo => ![\n                \"presentacion_id\",\n                \"cantidad\"\n            ].includes(campo)\n        )\n    ) {\n        return rechazar(\"Producto inválido\");\n    }\n\n    const presentacion = item.presentacion_id;\n    const cantidad = item.cantidad;\n\n    if (\n        !Number.isInteger(presentacion) ||\n        presentacion <= 0 ||\n        presentacion > 2147483647\n    ) {\n        return rechazar(\"Presentación inválida\");\n    }\n\n    if (\n        !Number.isInteger(cantidad) ||\n        cantidad < 1 ||\n        cantidad > 100\n    ) {\n        return rechazar(\n            \"La cantidad debe estar entre 1 y 100\"\n        );\n    }\n\n    if (utilizados.has(presentacion)) {\n        return rechazar(\"Presentación duplicada\");\n    }\n\n    utilizados.add(presentacion);\n\n    productos.push({\n        presentacion_id: presentacion,\n        cantidad: cantidad\n    });\n}\n\nmsg.query = `\n    WITH entrada AS (\n\n        SELECT *\n        FROM jsonb_to_recordset($3::jsonb)\n        AS x(\n            presentacion_id integer,\n            cantidad integer\n        )\n\n    ),\n\n    productos_validos AS (\n\n        SELECT\n            e.presentacion_id,\n            e.cantidad,\n            pr.precio\n\n        FROM entrada e\n\n        JOIN presentaciones pr\n            ON pr.id = e.presentacion_id\n\n        JOIN productos p\n            ON p.id = pr.producto_id\n\n        WHERE pr.activo = TRUE\n        AND p.activo = TRUE\n\n    ),\n\n    calculo AS (\n\n        SELECT\n            COUNT(*) AS cantidad,\n            COALESCE(\n                SUM(cantidad * precio), 0\n            ) AS total\n\n        FROM productos_validos\n\n    ),\n\n    pedido_actualizado AS (\n\n        UPDATE pedidos pe\n\n        SET\n            total = c.total,\n            sena = $4::numeric,\n            fecha_actualizacion = clock_timestamp()\n\n        FROM calculo c\n\n        WHERE pe.id = $1\n        AND pe.estado = 'pendiente'\n        AND pe.fecha_actualizacion::text = $2\n        AND c.cantidad = (\n            SELECT COUNT(*) FROM entrada\n        )\n        AND c.cantidad > 0\n        AND c.total <= 9999999999.99\n        AND $4::numeric BETWEEN 0 AND c.total\n\n        RETURNING\n            pe.id,\n            pe.total,\n            pe.sena,\n            pe.saldo,\n            pe.fecha_actualizacion::text\n\n    ),\n\n    detalles_eliminados AS (\n\n        DELETE FROM pedido_detalles pd\n\n        USING pedido_actualizado pa\n\n        WHERE pd.pedido_id = pa.id\n\n        AND NOT EXISTS (\n\n            SELECT 1\n            FROM productos_validos pv\n            WHERE pv.presentacion_id =\n                pd.presentacion_id\n\n        )\n\n        RETURNING pd.id\n\n    ),\n\n    detalles_actualizados AS (\n\n        INSERT INTO pedido_detalles (\n            pedido_id,\n            presentacion_id,\n            cantidad,\n            precio_presentacion\n        )\n\n        SELECT\n            pa.id,\n            pv.presentacion_id,\n            pv.cantidad,\n            pv.precio\n\n        FROM pedido_actualizado pa\n\n        CROSS JOIN productos_validos pv\n\n        ON CONFLICT (\n            pedido_id,\n            presentacion_id\n        )\n\n        DO UPDATE SET\n            cantidad = EXCLUDED.cantidad,\n            precio_presentacion =\n                EXCLUDED.precio_presentacion\n\n        RETURNING id\n\n    )\n\n    SELECT\n\n        CASE\n\n            WHEN EXISTS (\n                SELECT 1 FROM pedido_actualizado\n            )\n            THEN 'actualizado'\n\n            WHEN NOT EXISTS (\n                SELECT 1 FROM pedidos\n                WHERE id = $1\n            )\n            THEN 'no_encontrado'\n\n            WHEN EXISTS (\n                SELECT 1 FROM pedidos\n                WHERE id = $1\n                AND estado = 'entregado'\n            )\n            THEN 'entregado'\n\n            WHEN (\n                SELECT cantidad FROM calculo\n            ) <> (\n                SELECT COUNT(*) FROM entrada\n            )\n            THEN 'productos_invalidos'\n\n            WHEN (\n                SELECT total FROM calculo\n            ) > 9999999999.99\n            THEN 'total_invalido'\n\n            WHEN $4::numeric > (\n                SELECT total FROM calculo\n            )\n            THEN 'sena_invalida'\n\n            ELSE 'conflicto'\n\n        END AS resultado,\n\n        (\n            SELECT row_to_json(pa)\n            FROM pedido_actualizado pa\n        ) AS pedido\n`;\n\nmsg.params = [\n    Number(id),\n    body.fecha_actualizacion,\n    JSON.stringify(productos),\n    body.sena.toFixed(2)\n];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 600,
+        "y": 700,
+        "wires": [
+            [
+                "0cfb399d5302852d"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "0cfb399d5302852d",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Actualizar pedido",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 133,
+        "y": 796,
+        "wires": [
+            [
+                "879c051e56fa9ef9"
+            ]
+        ]
+    },
+    {
+        "id": "879c051e56fa9ef9",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder modificación",
+        "func": "const resultado = msg.payload?.[0];\n\nswitch (resultado?.resultado) {\n\n    case \"actualizado\":\n\n        msg.statusCode = 200;\n\n        msg.payload = {\n            ok: true,\n            mensaje: \"Pedido actualizado correctamente\",\n            pedido: resultado.pedido\n        };\n\n        break;\n\n    case \"no_encontrado\":\n\n        msg.statusCode = 404;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"Pedido no encontrado\"\n        };\n\n        break;\n\n    case \"entregado\":\n\n        msg.statusCode = 409;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"El pedido ya fue entregado\"\n        };\n\n        break;\n\n    case \"productos_invalidos\":\n\n        msg.statusCode = 400;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"Hay productos no disponibles\"\n        };\n\n        break;\n\n    case \"sena_invalida\":\n\n        msg.statusCode = 400;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"La seña supera el total\"\n        };\n\n        break;\n\n    case \"total_invalido\":\n\n        msg.statusCode = 400;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"El total supera el límite permitido\"\n        };\n\n        break;\n\n    case \"conflicto\":\n\n        msg.statusCode = 409;\n\n        msg.payload = {\n            ok: false,\n            mensaje:\n                \"El pedido cambió. Volvé a consultar sus datos.\"\n        };\n\n        break;\n\n    default:\n\n        msg.statusCode = 500;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"No se pudo actualizar el pedido\"\n        };\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 407,
+        "y": 790,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "5d05288a0e7e0f9e",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Entregar pedido",
+        "url": "/api/pedidos/:id/entregar",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 920,
+        "wires": [
+            [
+                "f809abb784b2f154"
+            ]
+        ]
+    },
+    {
+        "id": "f809abb784b2f154",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 330,
+        "y": 920,
+        "wires": [
+            [
+                "7cf0443c3a5d44d7"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "7cf0443c3a5d44d7",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Validar entrega",
+        "func": "const id = msg.solicitud.params.id;\nconst body = msg.solicitud.body;\n\nfunction rechazar(mensaje) {\n\n    msg.statusCode = 400;\n\n    msg.payload = {\n        ok: false,\n        mensaje: mensaje\n    };\n\n    return [null, msg];\n}\n\n// Validar identificador.\nif (\n    typeof id !== \"string\" ||\n    !/^\\d+$/.test(id) ||\n    !Number.isSafeInteger(Number(id)) ||\n    Number(id) <= 0 ||\n    Number(id) > 2147483647\n) {\n    return rechazar(\"Identificador inválido\");\n}\n\n// Validar cuerpo de la solicitud.\nif (\n    !body ||\n    typeof body !== \"object\" ||\n    Array.isArray(body)\n) {\n    return rechazar(\"Datos inválidos\");\n}\n\n// No permitir campos adicionales.\nif (\n    Object.keys(body).some(\n        campo => campo !== \"fecha_actualizacion\"\n    )\n) {\n    return rechazar(\"Campos no permitidos\");\n}\n\n// Validar versión.\nif (\n    typeof body.fecha_actualizacion !== \"string\" ||\n    body.fecha_actualizacion.length > 80 ||\n    !Number.isFinite(\n        Date.parse(body.fecha_actualizacion)\n    )\n) {\n    return rechazar(\"Versión del pedido inválida\");\n}\n\nmsg.query = `\n    WITH pedido_entregado AS (\n\n        UPDATE pedidos\n\n        SET\n            estado = 'entregado',\n            fecha_entregado = clock_timestamp(),\n            fecha_actualizacion = clock_timestamp()\n\n        WHERE id = $1\n        AND estado = 'pendiente'\n        AND fecha_actualizacion::text = $2\n\n        RETURNING\n            id,\n            cliente,\n            fecha_entrega::text,\n            estado,\n            total,\n            sena,\n            saldo,\n            fecha_entregado,\n            fecha_actualizacion::text\n\n    )\n\n    SELECT\n\n        CASE\n\n            WHEN EXISTS (\n                SELECT 1 FROM pedido_entregado\n            )\n            THEN 'entregado'\n\n            WHEN NOT EXISTS (\n                SELECT 1 FROM pedidos\n                WHERE id = $1\n            )\n            THEN 'no_encontrado'\n\n            WHEN EXISTS (\n                SELECT 1 FROM pedidos\n                WHERE id = $1\n                AND estado = 'entregado'\n            )\n            THEN 'ya_entregado'\n\n            ELSE 'conflicto'\n\n        END AS resultado,\n\n        (\n            SELECT row_to_json(pe)\n            FROM pedido_entregado pe\n        ) AS pedido\n`;\n\nmsg.params = [\n    Number(id),\n    body.fecha_actualizacion\n];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 580,
+        "y": 920,
+        "wires": [
+            [
+                "2515fe48bcda2d2b"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "2515fe48bcda2d2b",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Registrar entrega",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 133,
+        "y": 1016,
+        "wires": [
+            [
+                "d388206d23d74146"
+            ]
+        ]
+    },
+    {
+        "id": "d388206d23d74146",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder entrega",
+        "func": "const resultado = msg.payload?.[0];\n\nswitch (resultado?.resultado) {\n\n    case \"entregado\":\n\n        msg.statusCode = 200;\n\n        msg.payload = {\n            ok: true,\n            mensaje: \"Pedido entregado correctamente\",\n            pedido: resultado.pedido\n        };\n\n        break;\n\n    case \"no_encontrado\":\n\n        msg.statusCode = 404;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"Pedido no encontrado\"\n        };\n\n        break;\n\n    case \"ya_entregado\":\n\n        msg.statusCode = 409;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"El pedido ya fue entregado\"\n        };\n\n        break;\n\n    case \"conflicto\":\n\n        msg.statusCode = 409;\n\n        msg.payload = {\n            ok: false,\n            mensaje:\n                \"El pedido cambió. Volvé a consultar sus datos.\"\n        };\n\n        break;\n\n    default:\n\n        msg.statusCode = 500;\n\n        msg.payload = {\n            ok: false,\n            mensaje: \"No se pudo registrar la entrega\"\n        };\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 387,
+        "y": 1010,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "9fd26eaac9b7795f",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Historial",
+        "url": "/api/historial",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 120,
+        "y": 1120,
+        "wires": [
+            [
+                "773acf6527941176"
+            ]
+        ]
+    },
+    {
+        "id": "773acf6527941176",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 360,
+        "y": 1120,
+        "wires": [
+            [
+                "d1b68340bb27cdf5"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "d1b68340bb27cdf5",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Consultar historial",
+        "func": "msg.query = `\n    SELECT\n        id,\n        cliente,\n        fecha_registro,\n        fecha_entrega::text,\n        fecha_entregado,\n        total,\n        sena,\n        saldo,\n        estado,\n        fecha_actualizacion::text\n\n    FROM pedidos\n\n    WHERE estado = 'entregado'\n\n    ORDER BY fecha_entregado DESC, id DESC\n`;\n\nmsg.params = [];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 160,
+        "y": 1200,
+        "wires": [
+            [
+                "076cffdced833bb6"
+            ]
+        ]
+    },
+    {
+        "id": "076cffdced833bb6",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener historial",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 390,
+        "y": 1200,
+        "wires": [
+            [
+                "87e78b5e72104dd5"
+            ]
+        ]
+    },
+    {
+        "id": "87e78b5e72104dd5",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder historial",
+        "func": "const pedidos = msg.payload.map(p => ({\n    ...p,\n    total: Number(p.total),\n    sena: Number(p.sena),\n    saldo: Number(p.saldo)\n}));\n\nmsg.statusCode = 200;\n\nmsg.payload = {\n    ok: true,\n    cantidad: pedidos.length,\n    pedidos: pedidos\n};\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 650,
+        "y": 1200,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "39e6bc2b19ecc460",
+        "type": "http in",
+        "z": "92e2537ce90d5ce3",
+        "name": "Estadísticas",
+        "url": "/api/estadisticas",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 1320,
+        "wires": [
+            [
+                "2755decd5e53cbef"
+            ]
+        ]
+    },
+    {
+        "id": "2755decd5e53cbef",
+        "type": "subflow:9378a01a8e1182ad",
+        "z": "92e2537ce90d5ce3",
+        "name": "",
+        "x": 380,
+        "y": 1320,
+        "wires": [
+            [
+                "45822313499c05a5"
+            ],
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "45822313499c05a5",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Consultar estadísticas",
+        "func": "msg.query = `\n    WITH calendario AS (\n\n        SELECT (\n            NOW() AT TIME ZONE\n            'America/Argentina/Buenos_Aires'\n        )::date AS hoy\n\n    ),\n\n    dias AS (\n\n        SELECT\n            c.hoy - g.n AS fecha\n\n        FROM calendario c\n\n        CROSS JOIN generate_series(0, 6) AS g(n)\n\n    ),\n\n    resumen AS (\n\n        SELECT\n\n            COUNT(*) FILTER (\n                WHERE p.estado = 'pendiente'\n            ) AS pendientes,\n\n            COUNT(*) FILTER (\n                WHERE p.estado = 'pendiente'\n                AND p.fecha_entrega = c.hoy\n            ) AS entregas_hoy,\n\n            COUNT(*) FILTER (\n                WHERE p.estado = 'pendiente'\n                AND p.fecha_entrega < c.hoy\n            ) AS atrasados,\n\n            COALESCE(\n\n                SUM(p.saldo) FILTER (\n                    WHERE p.estado = 'pendiente'\n                ),\n\n                0\n\n            ) AS saldo_pendiente,\n\n            COUNT(*) FILTER (\n                WHERE p.estado = 'entregado'\n\n                AND (\n                    p.fecha_entregado AT TIME ZONE\n                    'America/Argentina/Buenos_Aires'\n                )::date = c.hoy\n\n            ) AS entregados_hoy\n\n        FROM pedidos p\n\n        CROSS JOIN calendario c\n\n    ),\n\n    registros_diarios AS (\n\n        SELECT\n\n            (\n                p.fecha_registro AT TIME ZONE\n                'America/Argentina/Buenos_Aires'\n            )::date AS fecha,\n\n            COUNT(*) AS cantidad\n\n        FROM pedidos p\n\n        CROSS JOIN calendario c\n\n        WHERE p.fecha_registro >= (\n            (c.hoy - 6)::timestamp AT TIME ZONE\n            'America/Argentina/Buenos_Aires'\n        )\n\n        AND p.fecha_registro < (\n            (c.hoy + 1)::timestamp AT TIME ZONE\n            'America/Argentina/Buenos_Aires'\n        )\n\n        GROUP BY 1\n\n    ),\n\n    grafico AS (\n\n        SELECT\n\n            d.fecha,\n\n            COALESCE(\n                r.cantidad, 0\n            ) AS cantidad\n\n        FROM dias d\n\n        LEFT JOIN registros_diarios r\n            ON r.fecha = d.fecha\n\n    )\n\n    SELECT\n\n        (\n            SELECT row_to_json(r)\n            FROM resumen r\n        ) AS resumen,\n\n        (\n            SELECT jsonb_agg(\n\n                jsonb_build_object(\n                    'fecha', g.fecha::text,\n                    'cantidad', g.cantidad\n                )\n\n                ORDER BY g.fecha\n\n            )\n\n            FROM grafico g\n\n        ) AS grafico,\n\n        (\n            SELECT hoy::text\n            FROM calendario\n        ) AS fecha_actual\n`;\n\nmsg.params = [];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 190,
+        "y": 1400,
+        "wires": [
+            [
+                "b89c55bd41bd98f4"
+            ]
+        ]
+    },
+    {
+        "id": "b89c55bd41bd98f4",
+        "type": "postgresql",
+        "z": "92e2537ce90d5ce3",
+        "name": "Obtener estadísticas",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 430,
+        "y": 1400,
+        "wires": [
+            [
+                "0205aee769d1773e"
+            ]
+        ]
+    },
+    {
+        "id": "0205aee769d1773e",
+        "type": "function",
+        "z": "92e2537ce90d5ce3",
+        "name": "Responder estadísticas",
+        "func": "const datos = msg.payload?.[0];\n\nif (!datos?.resumen || !datos?.grafico) {\n\n    msg.statusCode = 500;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"No se pudieron obtener las estadísticas\"\n    };\n\n} else {\n\n    msg.statusCode = 200;\n\n    msg.payload = {\n        ok: true,\n\n        fecha_actual: datos.fecha_actual,\n\n        resumen: {\n            pendientes: Number(\n                datos.resumen.pendientes\n            ),\n\n            entregas_hoy: Number(\n                datos.resumen.entregas_hoy\n            ),\n\n            atrasados: Number(\n                datos.resumen.atrasados\n            ),\n\n            saldo_pendiente: Number(\n                datos.resumen.saldo_pendiente\n            ),\n\n            entregados_hoy: Number(\n                datos.resumen.entregados_hoy\n            )\n        },\n\n        grafico: datos.grafico.map(dia => ({\n            fecha: dia.fecha,\n            cantidad: Number(dia.cantidad)\n        }))\n    };\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 730,
+        "y": 1420,
+        "wires": [
+            [
+                "0efeed1f4e37e8a3"
+            ]
+        ]
+    },
+    {
+        "id": "3ff2268e23ec920d",
+        "type": "http in",
+        "z": "5da2b175fa8ec009",
+        "name": "Login",
+        "url": "/api/auth/login",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 70,
+        "y": 200,
+        "wires": [
+            [
+                "92d27bd5948d28d8"
+            ]
+        ]
+    },
+    {
+        "id": "92d27bd5948d28d8",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Validar credenciales",
+        "func": "const body = msg.payload || {};\n\nconst usuario = body.usuario;\nconst password = body.password;\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nif (\n    typeof usuario !== \"string\" ||\n    typeof password !== \"string\" ||\n    usuario.trim().length === 0 ||\n    usuario.length > 50 ||\n    password.length === 0 ||\n    Buffer.byteLength(password, \"utf8\") > 72\n) {\n    msg.statusCode = 400;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Credenciales inválidas\"\n    };\n\n    return [null, msg];\n}\n\nmsg.auth = {\n    usuario: usuario.trim(),\n    password: password\n};\n\nmsg.query = `\n    SELECT\n        id,\n        usuario,\n        password_hash\n    FROM usuarios\n    WHERE usuario = $1\n    AND activo = TRUE\n    LIMIT 1\n`;\n\nmsg.params = [msg.auth.usuario];\n\ndelete msg.payload;\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 260,
+        "y": 200,
+        "wires": [
+            [
+                "b1e5686d16470e47"
+            ],
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "f1956a273b00ab91",
+        "type": "postgresql",
+        "z": "5da2b175fa8ec009",
+        "name": "Buscar usuario",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 820,
+        "y": 240,
+        "wires": [
+            [
+                "f895a39dd2c31e0f"
+            ]
+        ]
+    },
+    {
+        "id": "de91a357aae2f7dd",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Responder login",
+        "func": "const sesion = msg.payload?.[0];\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nif (!sesion?.id) {\n\n    msg.statusCode = 500;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"No se pudo iniciar sesión\"\n    };\n\n} else {\n\n    const duracion = 30 * 24 * 60 * 60;\n\n    msg.headers[\"Set-Cookie\"] =\n        `__Host-dulcecloe_session=${msg.auth.token}; ` +\n        `Max-Age=${duracion}; ` +\n        \"Path=/; \" +\n        \"HttpOnly; \" +\n        \"Secure; \" +\n        \"SameSite=Strict\";\n\n    msg.statusCode = 200;\n\n    msg.payload = {\n        ok: true,\n        mensaje: \"Sesión iniciada correctamente\",\n        usuario: msg.auth.usuario\n    };\n}\n\ndelete msg.auth;\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
+        "y": 460,
+        "wires": [
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "3cfe50dcd14bdfd2",
+        "type": "postgresql",
+        "z": "5da2b175fa8ec009",
+        "name": "Guardar sesion",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 660,
+        "y": 380,
+        "wires": [
+            [
+                "de91a357aae2f7dd"
+            ]
+        ]
+    },
+    {
+        "id": "f895a39dd2c31e0f",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Verificar contraseña",
+        "func": "const bcrypt = global.get(\"bcrypt\");\nconst crypto = global.get(\"crypto\");\n\nconst usuario = msg.payload?.[0];\n\nconst password = msg.auth.password;\n\ndelete msg.auth.password;\n\n// Hash alternativo para reducir diferencias\n// de tiempo cuando el usuario no existe.\nconst hashAlternativo =\n    \"$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxE2oBOFjLyB4gGfBMgVHX5Yp2K\";\n\nconst hash = usuario\n    ? usuario.password_hash\n    : hashAlternativo;\n\nconst passwordValida = await bcrypt.compare(\n    password,\n    hash\n);\n\nif (!usuario || !passwordValida) {\n\n    delete msg.auth;\n    delete msg.query;\n    delete msg.params;\n\n    msg.statusCode = 401;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Usuario o contraseña incorrectos\"\n    };\n\n    return [null, msg];\n}\n\nconst token = crypto\n    .randomBytes(32)\n    .toString(\"hex\");\n\nconst tokenHash = crypto\n    .createHash(\"sha256\")\n    .update(token)\n    .digest(\"hex\");\n\nmsg.auth = {\n    usuario_id: usuario.id,\n    usuario: usuario.usuario,\n    token: token\n};\n\nmsg.query = `\n    INSERT INTO sesiones (\n        usuario_id,\n        token_hash,\n        fecha_expiracion\n    )\n    VALUES (\n        $1,\n        $2,\n        NOW() + INTERVAL '720 hours'\n    )\n    RETURNING id, fecha_expiracion\n`;\n\nmsg.params = [\n    usuario.id,\n    tokenHash\n];\n\ndelete msg.payload;\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 380,
+        "wires": [
+            [
+                "3cfe50dcd14bdfd2"
+            ],
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "d908f688e6e0c129",
+        "type": "http response",
+        "z": "5da2b175fa8ec009",
+        "name": "Respuesta autenticacion",
+        "statusCode": "",
+        "headers": {},
+        "x": 1030,
+        "y": 560,
+        "wires": []
+    },
+    {
+        "id": "e612e0fde650014e",
+        "type": "catch",
+        "z": "5da2b175fa8ec009",
+        "name": "Tratamiento de errores",
+        "scope": null,
+        "uncaught": false,
+        "x": 1200,
+        "y": 300,
+        "wires": [
+            [
+                "5a7b6a76e2c9ea2b"
+            ]
+        ]
+    },
+    {
+        "id": "5a7b6a76e2c9ea2b",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Error autenticación",
+        "func": "delete msg.auth;\ndelete msg.query;\ndelete msg.params;\ndelete msg.error;\n\nmsg.statusCode = 500;\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nmsg.payload = {\n    ok: false,\n    mensaje: \"Error interno de autenticación\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1190,
+        "y": 380,
+        "wires": [
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "ae9c10196443e8ee",
+        "type": "http in",
+        "z": "5da2b175fa8ec009",
+        "name": "Validar sesión",
+        "url": "/api/auth/session",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 170,
+        "y": 100,
+        "wires": [
+            [
+                "a04226ff8239454a"
+            ]
+        ]
+    },
+    {
+        "id": "a04226ff8239454a",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Extraer token",
+        "func": "const crypto = global.get(\"crypto\");\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nconst cookies = msg.req.headers.cookie || \"\";\n\nconst coincidencia = cookies.match(\n    /(?:^|;\\s*)__Host-dulcecloe_session=([a-f0-9]{64})(?:;|$)/\n);\n\nif (!coincidencia) {\n\n    msg.statusCode = 401;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Sesión no válida\"\n    };\n\n    return [null, msg];\n}\n\nconst tokenHash = crypto\n    .createHash(\"sha256\")\n    .update(coincidencia[1])\n    .digest(\"hex\");\n\nmsg.query = `\n    UPDATE sesiones s\n\n    SET fecha_ultimo_acceso = NOW()\n\n    FROM usuarios u\n\n    WHERE s.usuario_id = u.id\n    AND s.token_hash = $1\n    AND s.fecha_expiracion > NOW()\n    AND u.activo = TRUE\n\n    RETURNING\n        u.id AS usuario_id,\n        u.usuario,\n        s.fecha_expiracion\n`;\n\nmsg.params = [tokenHash];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 100,
+        "wires": [
+            [
+                "54a784627b50c1ce"
+            ],
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "54a784627b50c1ce",
+        "type": "postgresql",
+        "z": "5da2b175fa8ec009",
+        "name": "Consultar sesión",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 630,
+        "y": 80,
+        "wires": [
+            [
+                "9e5578c8b81c9b96"
+            ]
+        ]
+    },
+    {
+        "id": "9e5578c8b81c9b96",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Responder sesión",
+        "func": "const sesion = msg.payload?.[0];\n\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\"\n};\n\nif (!sesion) {\n\n    msg.statusCode = 401;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Sesión vencida o inválida\"\n    };\n\n} else {\n\n    msg.statusCode = 200;\n\n    msg.payload = {\n        ok: true,\n        usuario: sesion.usuario,\n        fecha_expiracion: sesion.fecha_expiracion\n    };\n}\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 870,
+        "y": 80,
+        "wires": [
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "a8e0fadd13a69637",
+        "type": "http in",
+        "z": "5da2b175fa8ec009",
+        "name": "Logout",
+        "url": "/api/auth/logout",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 110,
+        "y": 660,
+        "wires": [
+            [
+                "cbbbeb3734f74c9f"
+            ]
+        ]
+    },
+    {
+        "id": "cbbbeb3734f74c9f",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Preparar cierre de sesión",
+        "func": "const crypto = global.get(\"crypto\");\n\nconst cookies = msg.req.headers.cookie || \"\";\n\nconst coincidencia = cookies.match(\n    /(?:^|;\\s*)__Host-dulcecloe_session=([a-f0-9]{64})(?:;|$)/\n);\n\nif (!coincidencia) {\n\n    return [null, msg];\n}\n\nconst tokenHash = crypto\n    .createHash(\"sha256\")\n    .update(coincidencia[1])\n    .digest(\"hex\");\n\nmsg.query = `\n    DELETE FROM sesiones\n    WHERE token_hash = $1\n    RETURNING id\n`;\n\nmsg.params = [tokenHash];\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 660,
+        "wires": [
+            [
+                "c85dc77397b4c3ca"
+            ],
+            [
+                "da6840be54c7ca5e"
+            ]
+        ]
+    },
+    {
+        "id": "c85dc77397b4c3ca",
+        "type": "postgresql",
+        "z": "5da2b175fa8ec009",
+        "name": "Eliminar sesión",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 580,
+        "y": 600,
+        "wires": [
+            [
+                "da6840be54c7ca5e"
+            ]
+        ]
+    },
+    {
+        "id": "da6840be54c7ca5e",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Responder logout",
+        "func": "msg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Cache-Control\": \"no-store\",\n\n    \"Set-Cookie\":\n        \"__Host-dulcecloe_session=; \" +\n        \"Max-Age=0; \" +\n        \"Path=/; \" +\n        \"HttpOnly; \" +\n        \"Secure; \" +\n        \"SameSite=Strict\"\n};\n\nmsg.statusCode = 200;\n\nmsg.payload = {\n    ok: true,\n    mensaje: \"Sesión cerrada correctamente\"\n};\n\ndelete msg.query;\ndelete msg.params;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 810,
+        "y": 660,
+        "wires": [
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "95b8d82d0677a966",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Comprobar límite",
+        "func": "const registro = msg.payload?.[0];\n\nif (!registro) {\n\n    delete msg.auth;\n    delete msg.query;\n    delete msg.params;\n\n    msg.statusCode = 500;\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Error de autenticación\"\n    };\n\n    return [null, msg];\n}\n\nif (Number(registro.intentos) > 5) {\n\n    const segundos = Number(\n        registro.segundos_restantes\n    );\n\n    msg.statusCode = 429;\n\n    msg.headers = {\n        \"Content-Type\": \"application/json\",\n        \"Cache-Control\": \"no-store\",\n        \"Retry-After\": String(segundos)\n    };\n\n    msg.payload = {\n        ok: false,\n        mensaje: \"Demasiados intentos. Intentá más tarde.\",\n        segundos_restantes: segundos\n    };\n\n    delete msg.auth;\n    delete msg.query;\n    delete msg.params;\n\n    return [null, msg];\n}\n\n// Recuperamos la consulta original.\nmsg.query = msg.auth.consultaUsuario;\nmsg.params = msg.auth.parametrosUsuario;\n\ndelete msg.auth.consultaUsuario;\ndelete msg.auth.parametrosUsuario;\ndelete msg.payload;\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 610,
+        "y": 240,
+        "wires": [
+            [
+                "f1956a273b00ab91"
+            ],
+            [
+                "d908f688e6e0c129"
+            ]
+        ]
+    },
+    {
+        "id": "b1e5686d16470e47",
+        "type": "function",
+        "z": "5da2b175fa8ec009",
+        "name": "Preparar control de intentos",
+        "func": "const ip = msg.req.headers[\"x-real-ip\"]\n    || msg.req.socket.remoteAddress;\n\nmsg.auth.ip = ip;\n\n// Conservamos la consulta original.\nmsg.auth.consultaUsuario = msg.query;\nmsg.auth.parametrosUsuario = msg.params;\n\nmsg.query = `\n    INSERT INTO intentos_login (\n        ip,\n        intentos,\n        inicio_ventana\n    )\n    VALUES ($1, 1, NOW())\n\n    ON CONFLICT (ip)\n    DO UPDATE SET\n\n        intentos = CASE\n\n            WHEN intentos_login.inicio_ventana\n                <= NOW() - INTERVAL '15 minutes'\n\n            THEN 1\n\n            ELSE LEAST(intentos_login.intentos + 1, 6)\n\n        END,\n\n        inicio_ventana = CASE\n\n            WHEN intentos_login.inicio_ventana\n                <= NOW() - INTERVAL '15 minutes'\n\n            THEN NOW()\n\n            ELSE intentos_login.inicio_ventana\n\n        END\n\n    RETURNING\n        intentos,\n\n        GREATEST(\n            1,\n            CEIL(EXTRACT(EPOCH FROM (\n                inicio_ventana\n                + INTERVAL '15 minutes'\n                - NOW()\n            )))\n        )::integer AS segundos_restantes\n`;\n\nmsg.params = [ip];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 160,
+        "wires": [
+            [
+                "7fe7a6ad0f2559ee"
+            ]
+        ]
+    },
+    {
+        "id": "7fe7a6ad0f2559ee",
+        "type": "postgresql",
+        "z": "5da2b175fa8ec009",
+        "name": "Registrar intento",
+        "query": "",
+        "postgreSQLConfig": "e0bfa6c00062ce00",
+        "split": false,
+        "rowsPerMsg": "20",
+        "outputs": 1,
+        "x": 780,
+        "y": 160,
+        "wires": [
+            [
+                "95b8d82d0677a966"
+            ]
+        ]
+    }
+]

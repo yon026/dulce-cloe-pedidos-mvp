@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <meta name="theme-color" content="#a66d5d">
+
+    <title>Dulce Cloe | Gestión de pedidos</title>
+
+    <link rel="stylesheet" href="/css/estilos.css">
+
+   <script src="/vendor/chart.umd.min.js" defer></script>
+<script src="/js/api.js" defer></script>
+<script src="/js/auth.js" defer></script>
+<script src="/js/pedidos.js" defer></script>
+<script src="/js/dashboard.js" defer></script>
+<script src="/js/historial.js" defer></script>
+<script src="/js/app.js" defer></script>
+</head>
+
+<body>
+
+    <!-- Pantalla de carga -->
+
+    <section id="pantalla-carga" class="pantalla-carga">
+
+        <div class="spinner"></div>
+
+        <p>Conectando con Dulce Cloe...</p>
+
+    </section>
+
+    <!-- Inicio de sesión -->
+
+    <main id="pantalla-login" class="pantalla-login" hidden>
+
+        <div class="login-card">
+
+            <div class="marca">
+
+                <div class="marca-icono">🧁</div>
+
+                <h1>Dulce Cloe</h1>
+
+                <p>Gestión de pedidos</p>
+
+            </div>
+
+            <form id="form-login">
+
+                <h2>Iniciar sesión</h2>
+
+                <div class="campo">
+
+                    <label for="usuario">Usuario</label>
+
+                    <input
+                        id="usuario"
+                        name="usuario"
+                        type="text"
+                        autocomplete="username"
+                        placeholder="Ingresá tu usuario"
+                        maxlength="50"
+                        required
+                    >
+
+                </div>
+
+                <div class="campo">
+
+                    <label for="password">Contraseña</label>
+
+                    <div class="campo-password">
+
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autocomplete="current-password"
+                            placeholder="Ingresá tu contraseña"
+                            required
+                        >
+
+                        <button
+                            id="mostrar-password"
+                            class="boton-password"
+                            type="button"
+                            aria-label="Mostrar contraseña"
+                        >
+                            Ver
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <p
+                    id="login-error"
+                    class="mensaje-error"
+                    role="alert"
+                    hidden
+                ></p>
+
+                <button
+                    id="boton-login"
+                    class="boton boton-primario"
+                    type="submit"
+                >
+                    Ingresar
+                </button>
+
+            </form>
+
+            <p class="acceso-seguro">
+                🔒 Acceso privado y seguro
+            </p>
+
+        </div>
+
+        <footer class="login-footer">
+            Dulce Cloe · Sistema de gestión de pedidos
+        </footer>
+
+    </main>
+
+    <!-- Aplicación privada -->
+
+    <div id="pantalla-app" hidden>
+
+        <header class="encabezado">
+
+            <div class="encabezado-contenido">
+
+                <div class="encabezado-marca">
+
+                    <span>🧁</span>
+
+                    <div>
+
+                        <strong>Dulce Cloe</strong>
+
+                        <small>Gestión de pedidos</small>
+
+                    </div>
+
+                </div>
+
+                <button
+                    id="boton-logout"
+                    class="boton boton-secundario"
+                    type="button"
+                >
+                    Cerrar sesión
+                </button>
+
+            </div>
+
+        </header>
+
+        <main class="contenedor">
+
+            <!-- Encabezado del dashboard -->
+
+            <div class="dashboard-encabezado">
+
+                <div>
+
+                    <h1>Panel principal</h1>
+
+                    <p class="texto-secundario">
+                        Sesión iniciada como
+                        <strong id="usuario-activo"></strong>
+                    </p>
+
+                </div>
+
+                <button
+                    id="boton-actualizar"
+                    class="boton boton-secundario"
+                    type="button"
+                >
+                    ↻ Actualizar
+                </button>
+
+            </div>
+
+            <p
+                id="app-error"
+                class="mensaje-error"
+                role="alert"
+                hidden
+            ></p>
+
+            <!-- Indicadores -->
+
+            <section
+                class="indicadores"
+                aria-label="Resumen de pedidos"
+            >
+
+                <article class="indicador">
+
+                    <span class="indicador-icono">📋</span>
+
+                    <span class="indicador-etiqueta">
+                        Pendientes
+                    </span>
+
+                    <strong id="kpi-pendientes">—</strong>
+
+                </article>
+
+                <article class="indicador">
+
+                    <span class="indicador-icono">📅</span>
+
+                    <span class="indicador-etiqueta">
+                        Entregas para hoy
+                    </span>
+
+                    <strong id="kpi-hoy">—</strong>
+
+                </article>
+
+                <article class="indicador indicador-alerta">
+
+                    <span class="indicador-icono">⏰</span>
+
+                    <span class="indicador-etiqueta">
+                        Atrasados
+                    </span>
+
+                    <strong id="kpi-atrasados">—</strong>
+
+                </article>
+
+                <article class="indicador">
+
+                    <span class="indicador-icono">💰</span>
+
+                    <span class="indicador-etiqueta">
+                        Saldo pendiente
+                    </span>
+
+                    <strong id="kpi-saldo">—</strong>
+
+                </article>
+
+                <article class="indicador">
+
+                    <span class="indicador-icono">📦</span>
+
+                    <span class="indicador-etiqueta">
+                        Entregados hoy
+                    </span>
+
+                    <strong id="kpi-entregados">—</strong>
+
+                </article>
+
+            </section>
+<!-- Gráfico semanal -->
+
+<section class="panel panel-grafico">
+
+    <div class="panel-encabezado">
+
+        <div>
+
+            <h2>Pedidos registrados</h2>
+
+            <p class="grafico-descripcion">
+                Últimos 7 días
+            </p>
+
+        </div>
+
+    </div>
+
+    <div class="grafico-contenedor">
+
+        <canvas
+            id="grafico-pedidos"
+            role="img"
+            aria-label="Pedidos registrados durante los últimos siete días"
+        ></canvas>
+
+    </div>
+
+    <p
+        id="grafico-error"
+        class="mensaje-error"
+        role="alert"
+        hidden
+    ></p>
+
+    <p
+        id="grafico-resumen"
+        class="grafico-resumen"
+    ></p>
+
+</section>
+
+<!-- Navegación -->
+
+<nav
+    class="navegacion-pedidos"
+    aria-label="Secciones de pedidos"
+>
+
+    <button
+        id="nav-pendientes"
+        class="nav-boton activo"
+        type="button"
+        aria-pressed="true"
+    >
+        📋 Pendientes
+    </button>
+
+    <button
+        id="nav-historial"
+        class="nav-boton"
+        type="button"
+        aria-pressed="false"
+    >
+        📦 Historial
+    </button>
+
+</nav>
+            <!-- Pedidos pendientes -->
+
+            <section id="seccion-pendientes" class="panel">
+
+                <div class="panel-encabezado">
+
+                    <h2>Pedidos pendientes</h2>
+
+                    <span
+                        id="cantidad-pedidos"
+                        class="contador"
+                    >
+                        0 pedidos
+                    </span>
+
+                </div>
+
+                <!-- Filtros -->
+
+                <div class="filtros">
+
+                    <div class="filtros-rapidos">
+
+                        <button
+                            type="button"
+                            class="filtro activo"
+                            data-filtro="todos"
+                            aria-pressed="true"
+                        >
+                            Todos
+                        </button>
+
+                        <button
+                            type="button"
+                            class="filtro"
+                            data-filtro="hoy"
+                            aria-pressed="false"
+                        >
+                            Hoy
+                        </button>
+
+                        <button
+                            type="button"
+                            class="filtro"
+                            data-filtro="manana"
+                            aria-pressed="false"
+                        >
+                            Mañana
+                        </button>
+
+                    </div>
+
+                    <div class="filtro-fecha">
+
+                        <label for="fecha-filtro">
+                            Fecha de entrega
+                        </label>
+
+                        <input
+                            id="fecha-filtro"
+                            type="date"
+                        >
+
+                    </div>
+
+                </div>
+
+                <!-- Estado de carga -->
+
+                <div
+                    id="pedidos-cargando"
+                    class="estado-listado"
+                    role="status"
+                    hidden
+                >
+
+                    <div class="spinner"></div>
+
+                    <p>Cargando pedidos...</p>
+
+                </div>
+
+                <!-- Estado vacío -->
+
+                <div
+                    id="pedidos-vacio"
+                    class="estado-listado"
+                    hidden
+                >
+
+                    <span class="estado-icono">📋</span>
+
+                    <h3>No hay pedidos pendientes</h3>
+
+                    <p>
+                        No se encontraron pedidos
+                        para el filtro seleccionado.
+                    </p>
+
+                </div>
+
+                <!-- Listado dinámico -->
+
+                <div
+                    id="lista-pedidos"
+                    class="lista-pedidos"
+                    aria-live="polite"
+                ></div>
+
+            </section>
+<!-- Historial de pedidos -->
+
+<section
+    id="seccion-historial"
+    class="panel"
+    hidden
+>
+
+    <div class="panel-encabezado">
+
+        <h2>Historial de pedidos</h2>
+
+        <span
+            id="cantidad-historial"
+            class="contador"
+        >
+            0 pedidos
+        </span>
+
+    </div>
+
+    <p class="texto-secundario">
+        Pedidos entregados correctamente.
+    </p>
+
+    <div
+        id="historial-cargando"
+        class="estado-listado"
+        role="status"
+        hidden
+    >
+
+        <div class="spinner"></div>
+
+        <p>Cargando historial...</p>
+
+    </div>
+
+    <p
+        id="historial-error"
+        class="mensaje-error"
+        role="alert"
+        hidden
+    ></p>
+
+    <div
+        id="historial-vacio"
+        class="estado-listado"
+        hidden
+    >
+
+        <span class="estado-icono">📦</span>
+
+        <h3>No hay pedidos entregados</h3>
+
+        <p>
+            Los pedidos aparecerán aquí
+            cuando confirmes su entrega.
+        </p>
+
+    </div>
+
+    <div
+        id="lista-historial"
+        class="lista-pedidos"
+        aria-live="polite"
+    ></div>
+
+</section>
+            <footer class="app-footer">
+
+                Dulce Cloe · Sistema de gestión de pedidos
+
+            </footer>
+
+        </main>
+
+    </div>
+
+<!-- Ventana de gestión de pedidos -->
+
+<dialog id="modal-pedido" class="modal-pedido">
+
+    <div class="modal-encabezado">
+
+        <h2 id="modal-titulo">Detalle del pedido</h2>
+
+        <button
+            id="modal-cerrar"
+            class="boton-cerrar"
+            type="button"
+            aria-label="Cerrar ventana"
+        >
+            ×
+        </button>
+
+    </div>
+
+    <div class="modal-cuerpo">
+
+        <p
+            id="modal-error"
+            class="mensaje-error"
+            role="alert"
+            hidden
+        ></p>
+
+        <div id="modal-contenido"></div>
+
+    </div>
+
+</dialog>
+</body>
+
+</html>

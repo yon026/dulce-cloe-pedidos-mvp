@@ -1,0 +1,87 @@
+(api_proxy) {
+    header_up X-Real-IP {remote_host}
+    header_down -Access-Control-Allow-Origin
+    header_down -Access-Control-Allow-Credentials
+    header_down -Access-Control-Allow-Methods
+    header_down -Access-Control-Allow-Headers
+    header_down Cache-Control "no-store"
+}
+
+{$DOMAIN} {
+
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+
+    @apiLectura {
+        method GET
+        path /api/auth/session /api/catalogo /api/pedidos /api/historial /api/estadisticas
+    }
+
+    @apiDetalle {
+        method GET
+        path_regexp detalle ^/api/pedidos/[0-9]+$
+    }
+
+    @apiAuth {
+        method POST
+        path /api/auth/login /api/auth/logout
+    }
+
+    @apiModificar {
+        method PUT
+        path_regexp modificar ^/api/pedidos/[0-9]+$
+    }
+
+    @apiEntregar {
+        method POST
+        path_regexp entregar ^/api/pedidos/[0-9]+/entregar$
+    }
+
+    @origenInvalido {
+        method POST PUT PATCH DELETE
+        path /api /api/*
+        not header Origin https://{$DOMAIN}
+    }
+
+    @privado {
+        path /api /api/* /webhook /webhook/*
+    }
+
+    route {
+
+        respond @origenInvalido 403
+
+        reverse_proxy @apiLectura nodered:1880 {
+            import api_proxy
+        }
+
+        reverse_proxy @apiDetalle nodered:1880 {
+            import api_proxy
+        }
+
+        reverse_proxy @apiAuth nodered:1880 {
+            import api_proxy
+        }
+
+        reverse_proxy @apiModificar nodered:1880 {
+            import api_proxy
+        }
+
+        reverse_proxy @apiEntregar nodered:1880 {
+            import api_proxy
+        }
+
+        respond @privado 404
+
+        root * /srv
+
+        file_server
+    }
+}

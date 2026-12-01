@@ -1,0 +1,49 @@
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Dependencias
+node_modules/
+
+# Node-RED: datos de ejecución
+nodered/data/.*
+nodered/data/flows_cred.json
+nodered/data/*_cred.json
+nodered/data/lib/
+nodered/data/context/
+nodered/data/projects/
+
+# Copias de seguridad
+backups/
+*.backup
+*.bak
+*.dump
+*.sql.gz
+*.tar.gz
+*.gpg
+
+# Credenciales y certificados
+*.pem
+*.key
+*.crt
+*.p12
+
+# Registros
+*.log
+logs/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Instalaciones y pruebas locales
+compose.override.yml
+docker-compose.override.yml
+compose.test.yml
+docker-compose.test.yml
+.test/
+test-runtime/
+nodered/data/node_modules
