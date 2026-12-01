@@ -60,15 +60,16 @@ de registro y seguimiento.
 ## Arquitectura
 
 ```mermaid
-flowchart TD
-    WA[WhatsApp] <-->|Mensajes| EVO[Evolution API]
+graph TD
+    WA[WhatsApp] -->|Mensajes| EVO[Evolution API]
+    EVO -->|Respuestas| WA
     EVO -->|Webhook HTTP| NR[Node-RED]
     NR -->|API HTTP| EVO
-    NR <-->|SQL| PG[(PostgreSQL)]
-    EVO <-->|SQL| PG
-    EVO <-->|Cache| RD[(Redis)]
-    US[Usuario del panel] <-->|HTTPS| CA[Caddy]
-    CA <-->|API HTTP| NR
+    NR -->|SQL| PG[(PostgreSQL)]
+    EVO -->|SQL| PG
+    EVO -->|Cache| RD[(Redis)]
+    US[Usuario del panel] -->|HTTPS| CA[Caddy]
+    CA -->|API HTTP| NR
     CA --> WEB[Interfaz web]
 ```
 
